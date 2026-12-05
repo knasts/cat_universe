@@ -18,7 +18,7 @@ inline std::vector<Vertex> generateSphereVertices(float radius, int stacks, int 
             float u = static_cast<float>(j) / sectors;
             float theta = glm::two_pi<float>() * u;
             glm::vec3 normal(std::sin(phi) * std::cos(theta), std::cos(phi), std::sin(phi) * std::sin(theta));
-            vertices.push_back({normal * radius, normal, glm::vec2(u, v)});
+            vertices.push_back({normal * radius, normal, glm::vec2(u, 1.0f - v)});
         }
     }
     return vertices;

@@ -3,6 +3,7 @@
 in vec3 vWorldPosition;
 in vec3 vNormal;
 in vec2 vUV;
+in vec3 vColor;
 
 out vec4 FragColor;
 
@@ -16,8 +17,9 @@ struct PointLight
 };
 
 uniform PointLight uPointLight;
+uniform sampler2D uTexture;
 uniform vec3 uViewPosition;
-uniform vec3 uObjectColor;
+uniform vec3 uEmissiveColor;
 uniform float uAmbientStrength;
 uniform float uSpecularStrength;
 uniform float uShininess;
@@ -36,8 +38,10 @@ vec3 calculatePointLight(PointLight light, vec3 normal, vec3 viewDirection)
 
 void main()
 {
+    vec3 albedo = texture(uTexture, vUV).rgb * vColor;
     vec3 normal = normalize(vNormal);
     vec3 viewDirection = normalize(uViewPosition - vWorldPosition);
     vec3 lighting = vec3(uAmbientStrength) + calculatePointLight(uPointLight, normal, viewDirection);
-    FragColor = vec4(lighting * uObjectColor, 1.0);
+    vec3 emissive = albedo * uEmissiveColor;
+    FragColor = vec4(albedo * lighting + emissive, 1.0);
 }
