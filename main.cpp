@@ -7,12 +7,14 @@
 #include <iostream>
 #include <iterator>
 #include <random>
+#include <string>
 #include <utility>
 #include <vector>
 #include "paths.h"
 #include "shader.h"
 #include "mesh.h"
 #include "sphere.h"
+#include "ring.h"
 #include "camera.h"
 #include "texture.h"
 #include "model.h"
@@ -22,7 +24,7 @@ const int WINDOW_HEIGHT = 720;
 const char* WINDOW_TITLE = "Cat Solar System";
 const float CLEAR_COLOR[4] = {0.02f, 0.02f, 0.06f, 1.0f};
 
-const glm::vec3 CAMERA_POSITION(0.0f, 14.0f, 40.0f);
+const glm::vec3 CAMERA_POSITION(0.0f, 16.0f, 44.0f);
 const float CAMERA_YAW = -90.0f;
 const float CAMERA_PITCH = -19.0f;
 const float CAMERA_SPEED = 10.0f;
@@ -45,7 +47,30 @@ const float LIGHT_CONSTANT = 1.0f;
 const float LIGHT_LINEAR = 0.022f;
 const float LIGHT_QUADRATIC = 0.0019f;
 
-const float AMBIENT_STRENGTH = 0.08f;
+const glm::vec3 FILL_LIGHT_DIRECTION(-0.4f, -0.8f, -0.45f);
+const glm::vec3 FILL_LIGHT_COLOR(0.10f, 0.17f, 0.38f);
+
+const int MAX_STAR_LIGHTS = 16;
+const int STAR_COUNT = 12;
+const unsigned int STAR_SEED = 4242;
+const float STAR_MIN_RADIUS = 12.0f;
+const float STAR_MAX_RADIUS = 32.0f;
+const float STAR_MAX_HEIGHT = 10.0f;
+const float STAR_MIN_SIZE = 0.15f;
+const float STAR_MAX_SIZE = 0.30f;
+const float STAR_EMISSION = 1.0f;
+const float STAR_LIGHT_INTENSITY = 0.9f;
+const float STAR_CONSTANT = 1.0f;
+const float STAR_LINEAR = 0.07f;
+const float STAR_QUADRATIC = 0.02f;
+const glm::vec3 STAR_COLORS[] = {
+    glm::vec3(1.0f, 1.0f, 1.0f),
+    glm::vec3(0.75f, 0.85f, 1.0f),
+    glm::vec3(1.0f, 0.95f, 0.6f),
+    glm::vec3(1.0f, 0.75f, 0.85f)};
+static_assert(STAR_COUNT <= MAX_STAR_LIGHTS, "STAR_COUNT must not exceed MAX_STAR_LIGHTS");
+
+const float AMBIENT_STRENGTH = 0.10f;
 const float SPECULAR_STRENGTH = 0.5f;
 const float SHININESS = 32.0f;
 
@@ -54,14 +79,30 @@ const float SIMULATION_SPEED = 1.0f;
 const int SPHERE_STACKS = 32;
 const int SPHERE_SECTORS = 64;
 
-const char* CAT_MODEL_PATH = "assets/cat.glb";
-const char* BAGUETTE_MODEL_PATH = "assets/baguette.glb";
-const char* CHEESE_MODEL_PATH = "assets/cheese.glb";
-const float CAT_SIZE = 2.2f;
-const float CAT_ROTATION_Y = 0.0f;
+const char* CAT_MODEL_PATH = "assets/models/cat.glb";
+const char* BAGUETTE_MODEL_PATH = "assets/models/baguette.glb";
+const char* CHEESE_MODEL_PATH = "assets/models/cheese.glb";
+const float CAT_SIZE = 3.0f;
+const float CAT_ROTATION_Y = 3.14159f;
 const float CAT_SPIN_SPEED = 0.15f;
-const glm::vec3 CAT_EMISSIVE_COLOR(0.9f, 0.75f, 0.6f);
+const glm::vec3 CAT_EMISSIVE_COLOR(0.45f, 0.35f, 0.25f);
+const glm::vec3 CAT_TINT_COLOR(1.0f, 0.72f, 0.42f);
+const float CAT_TINT_STRENGTH = 0.85f;
 const float ASTEROID_MODEL_SIZE = 1.0f;
+
+const std::vector<std::string> PLANET_TEXTURE_PATHS = {
+    "assets/textures/yarn.png",
+    "assets/textures/donut.png",
+    "assets/textures/cookie.png",
+    "assets/textures/tennis_ball.png",
+    "assets/textures/marshmallow.png",
+    "assets/textures/chocolate.png"};
+
+const float BODY_SIZE_SCALE = 1.3f;
+
+const int ORBIT_SEGMENTS = 256;
+const bool DRAW_MOON_ORBITS = false;
+const glm::vec4 ORBIT_COLOR(1.0f, 0.82f, 0.30f, 0.22f);
 
 struct Body
 {
@@ -72,34 +113,38 @@ struct Body
     float phase;
     float size;
     float spinSpeed;
+    int textureLayer;
     glm::vec3 color;
 };
 
 const Body BODIES[] = {
-    {-1, 5.0f, 0.50f, 4.0f, 0.0f, 0.60f, 1.2f, glm::vec3(0.90f, 0.30f, 0.45f)},
-    {0, 1.1f, 2.20f, 25.0f, 1.0f, 0.18f, 0.5f, glm::vec3(0.95f, 0.90f, 0.80f)},
-    {-1, 7.8f, 0.28f, -6.0f, 2.1f, 0.80f, 0.8f, glm::vec3(0.95f, 0.60f, 0.75f)},
-    {-1, 10.5f, 0.18f, 8.0f, 4.0f, 0.70f, 0.6f, glm::vec3(0.78f, 0.55f, 0.30f)},
-    {3, 1.3f, 1.60f, 15.0f, 0.5f, 0.20f, 0.5f, glm::vec3(0.40f, 0.25f, 0.15f)},
-    {3, 1.8f, 1.00f, -20.0f, 3.0f, 0.15f, 0.5f, glm::vec3(0.90f, 0.85f, 0.60f)},
-    {-1, 13.5f, 0.12f, -3.0f, 5.2f, 0.90f, 1.5f, glm::vec3(0.80f, 0.95f, 0.20f)}};
+    {-1, 5.5f, 0.50f, 4.0f, 0.0f, 0.60f, 1.2f, 0, glm::vec3(1.0f)},
+    {0, 1.1f, 2.20f, 25.0f, 1.0f, 0.18f, 0.5f, 4, glm::vec3(1.0f)},
+    {-1, 8.5f, 0.28f, -6.0f, 2.1f, 0.80f, 0.8f, 1, glm::vec3(1.0f)},
+    {-1, 11.5f, 0.18f, 8.0f, 4.0f, 0.70f, 0.6f, 2, glm::vec3(1.0f)},
+    {3, 1.3f, 1.60f, 15.0f, 0.5f, 0.20f, 0.5f, 5, glm::vec3(1.0f)},
+    {3, 1.8f, 1.00f, -20.0f, 3.0f, 0.15f, 0.5f, 4, glm::vec3(1.0f, 0.9f, 0.65f)},
+    {-1, 14.5f, 0.12f, -3.0f, 5.2f, 0.90f, 1.5f, 3, glm::vec3(1.0f)}};
 
 const int BAGUETTE_COUNT = 120;
 const int CHEESE_COUNT = 80;
 const unsigned int BAGUETTE_SEED = 1234;
 const unsigned int CHEESE_SEED = 5678;
 const float ASTEROID_MIN_RADIUS = 18.0f;
-const float ASTEROID_MAX_RADIUS = 22.0f;
+const float ASTEROID_MAX_RADIUS = 26.0f;
 const float BAGUETTE_MIN_SCALE = 0.6f;
 const float BAGUETTE_MAX_SCALE = 1.1f;
 const float CHEESE_MIN_SCALE = 0.35f;
 const float CHEESE_MAX_SCALE = 0.7f;
-const float ASTEROID_MIN_ELLIPSE_RATIO = 0.92f;
-const float ASTEROID_MAX_TILT_DEGREES = 8.0f;
-const float ASTEROID_MAX_HEIGHT = 1.5f;
-const float ASTEROID_SPEED_FACTOR = 5.6f;
-const float ASTEROID_MIN_SPIN = 0.3f;
-const float ASTEROID_MAX_SPIN = 1.5f;
+const float ASTEROID_MIN_ELLIPSE_RATIO = 0.85f;
+const float ASTEROID_MAX_TILT_DEGREES = 12.0f;
+const float ASTEROID_MAX_HEIGHT = 3.0f;
+const float ASTEROID_SPEED_FACTOR = 2.0f;
+const float ASTEROID_MIN_SPIN = 0.05f;
+const float ASTEROID_MAX_SPIN = 0.3f;
+const float ASTEROID_DRIFT_AMPLITUDE = 0.8f;
+const float ASTEROID_MIN_DRIFT_FREQUENCY = 0.1f;
+const float ASTEROID_MAX_DRIFT_FREQUENCY = 0.4f;
 
 struct Asteroid
 {
@@ -113,8 +158,27 @@ struct Asteroid
     glm::vec3 spinAxis;
     float spinSpeed;
     float spinPhase;
+    glm::vec3 driftFrequency;
+    glm::vec3 driftPhase;
     float scale;
     glm::vec3 tint;
+};
+
+struct Star
+{
+    float radius;
+    float height;
+    float angle;
+    float size;
+    glm::vec3 color;
+};
+
+struct Material
+{
+    GLuint texture;
+    glm::vec3 emissiveColor;
+    glm::vec3 tintColor;
+    float tintStrength;
 };
 
 struct Scene
@@ -123,13 +187,17 @@ struct Scene
     Model cat;
     Model baguette;
     Model cheese;
+    Mesh ringMesh;
     GLuint whiteTexture;
+    GLuint planetTextures;
     std::vector<Asteroid> baguetteAsteroids;
     std::vector<Asteroid> cheeseAsteroids;
+    std::vector<Star> stars;
     std::vector<InstanceData> bodyInstances;
     std::vector<InstanceData> catInstances;
     std::vector<InstanceData> baguetteInstances;
     std::vector<InstanceData> cheeseInstances;
+    std::vector<InstanceData> orbitInstances;
 };
 
 int framebufferWidth = WINDOW_WIDTH;
@@ -263,20 +331,28 @@ float randomFloat(std::mt19937& generator, float minValue, float maxValue)
     return std::uniform_real_distribution<float>(minValue, maxValue)(generator);
 }
 
+glm::vec3 randomVec3(std::mt19937& generator, float minValue, float maxValue)
+{
+    return glm::vec3(randomFloat(generator, minValue, maxValue), randomFloat(generator, minValue, maxValue), randomFloat(generator, minValue, maxValue));
+}
+
 Asteroid generateAsteroid(std::mt19937& generator, float minScale, float maxScale)
 {
     Asteroid asteroid;
     asteroid.semiMajor = randomFloat(generator, ASTEROID_MIN_RADIUS, ASTEROID_MAX_RADIUS);
     asteroid.semiMinor = asteroid.semiMajor * randomFloat(generator, ASTEROID_MIN_ELLIPSE_RATIO, 1.0f);
     asteroid.angle = randomFloat(generator, 0.0f, glm::two_pi<float>());
-    asteroid.speed = ASTEROID_SPEED_FACTOR * std::pow(asteroid.semiMajor, -1.5f) * randomFloat(generator, 0.9f, 1.1f);
+    float direction = randomFloat(generator, 0.0f, 1.0f) < 0.5f ? -1.0f : 1.0f;
+    asteroid.speed = direction * ASTEROID_SPEED_FACTOR * std::pow(asteroid.semiMajor, -1.5f) * randomFloat(generator, 0.9f, 1.1f);
     asteroid.orbitRotation = randomFloat(generator, 0.0f, glm::two_pi<float>());
     asteroid.tilt = glm::radians(randomFloat(generator, -ASTEROID_MAX_TILT_DEGREES, ASTEROID_MAX_TILT_DEGREES));
     asteroid.height = randomFloat(generator, -ASTEROID_MAX_HEIGHT, ASTEROID_MAX_HEIGHT);
-    glm::vec3 axis(randomFloat(generator, -1.0f, 1.0f), randomFloat(generator, -1.0f, 1.0f), randomFloat(generator, -1.0f, 1.0f));
+    glm::vec3 axis = randomVec3(generator, -1.0f, 1.0f);
     asteroid.spinAxis = glm::length(axis) > 0.001f ? glm::normalize(axis) : glm::vec3(0.0f, 1.0f, 0.0f);
     asteroid.spinSpeed = randomFloat(generator, ASTEROID_MIN_SPIN, ASTEROID_MAX_SPIN);
     asteroid.spinPhase = randomFloat(generator, 0.0f, glm::two_pi<float>());
+    asteroid.driftFrequency = randomVec3(generator, ASTEROID_MIN_DRIFT_FREQUENCY, ASTEROID_MAX_DRIFT_FREQUENCY);
+    asteroid.driftPhase = randomVec3(generator, 0.0f, glm::two_pi<float>());
     asteroid.scale = randomFloat(generator, minScale, maxScale);
     asteroid.tint = glm::vec3(randomFloat(generator, 0.85f, 1.15f));
     return asteroid;
@@ -294,6 +370,34 @@ std::vector<Asteroid> generateAsteroids(int count, unsigned int seed, float minS
     return asteroids;
 }
 
+std::vector<Star> generateStars(int count, unsigned int seed)
+{
+    std::mt19937 generator(seed);
+    std::vector<Star> stars;
+    stars.reserve(count);
+    for (int i = 0; i < count; i++)
+    {
+        Star star;
+        star.radius = randomFloat(generator, STAR_MIN_RADIUS, STAR_MAX_RADIUS);
+        star.height = randomFloat(generator, -STAR_MAX_HEIGHT, STAR_MAX_HEIGHT);
+        star.angle = randomFloat(generator, 0.0f, glm::two_pi<float>());
+        star.size = randomFloat(generator, STAR_MIN_SIZE, STAR_MAX_SIZE);
+        star.color = STAR_COLORS[i % std::size(STAR_COLORS)];
+        stars.push_back(star);
+    }
+    return stars;
+}
+
+std::vector<std::string> resolveProjectPaths(const std::vector<std::string>& relativePaths)
+{
+    std::vector<std::string> resolved;
+    for (const std::string& relativePath : relativePaths)
+    {
+        resolved.push_back(resolveProjectPath(relativePath));
+    }
+    return resolved;
+}
+
 void assignFallbackTexture(Model& model, GLuint fallbackTexture)
 {
     if (model.texture == 0)
@@ -309,9 +413,13 @@ Scene createScene()
         loadModel(resolveProjectPath(CAT_MODEL_PATH), CAT_SIZE),
         loadModel(resolveProjectPath(BAGUETTE_MODEL_PATH), ASTEROID_MODEL_SIZE),
         loadModel(resolveProjectPath(CHEESE_MODEL_PATH), ASTEROID_MODEL_SIZE),
+        createRingMesh(ORBIT_SEGMENTS),
         createWhiteTexture(),
+        loadTextureArray(resolveProjectPaths(PLANET_TEXTURE_PATHS)),
         generateAsteroids(BAGUETTE_COUNT, BAGUETTE_SEED, BAGUETTE_MIN_SCALE, BAGUETTE_MAX_SCALE),
         generateAsteroids(CHEESE_COUNT, CHEESE_SEED, CHEESE_MIN_SCALE, CHEESE_MAX_SCALE),
+        generateStars(STAR_COUNT, STAR_SEED),
+        {},
         {},
         {},
         {},
@@ -319,10 +427,11 @@ Scene createScene()
     assignFallbackTexture(scene.cat, scene.whiteTexture);
     assignFallbackTexture(scene.baguette, scene.whiteTexture);
     assignFallbackTexture(scene.cheese, scene.whiteTexture);
-    scene.sphereMesh.setupInstancing(std::size(BODIES));
+    scene.sphereMesh.setupInstancing(std::size(BODIES) + scene.stars.size());
     scene.cat.mesh.setupInstancing(1);
     scene.baguette.mesh.setupInstancing(scene.baguetteAsteroids.size());
     scene.cheese.mesh.setupInstancing(scene.cheeseAsteroids.size());
+    scene.ringMesh.setupInstancing(std::size(BODIES));
     return scene;
 }
 
@@ -332,7 +441,9 @@ void destroyScene(Scene& scene)
     scene.cat.mesh.destroy();
     scene.baguette.mesh.destroy();
     scene.cheese.mesh.destroy();
+    scene.ringMesh.destroy();
     glDeleteTextures(1, &scene.whiteTexture);
+    glDeleteTextures(1, &scene.planetTextures);
     glDeleteTextures(1, &scene.baguette.texture);
 }
 
@@ -372,6 +483,11 @@ glm::mat4 createViewMatrix()
     return camera.getViewMatrix();
 }
 
+glm::vec3 computeStarPosition(const Star& star)
+{
+    return glm::vec3(star.radius * std::cos(star.angle), star.height, star.radius * std::sin(star.angle));
+}
+
 void uploadCameraUniforms(const Shader& shader)
 {
     shader.setMat4("uProjection", createProjectionMatrix());
@@ -379,7 +495,7 @@ void uploadCameraUniforms(const Shader& shader)
     shader.setVec3("uViewPosition", camera.getPosition());
 }
 
-void uploadLightUniforms(const Shader& shader)
+void uploadPointLightUniforms(const Shader& shader)
 {
     shader.setVec3("uPointLight.position", LIGHT_POSITION);
     shader.setVec3("uPointLight.color", LIGHT_COLOR);
@@ -388,29 +504,92 @@ void uploadLightUniforms(const Shader& shader)
     shader.setFloat("uPointLight.quadratic", LIGHT_QUADRATIC);
 }
 
+void uploadDirectionalLightUniforms(const Shader& shader)
+{
+    shader.setVec3("uDirectionalLight.direction", FILL_LIGHT_DIRECTION);
+    shader.setVec3("uDirectionalLight.color", FILL_LIGHT_COLOR);
+}
+
+void uploadStarLightUniforms(const Shader& shader, const std::vector<Star>& stars)
+{
+    shader.setInt("uStarCount", static_cast<int>(stars.size()));
+    shader.setFloat("uStarConstant", STAR_CONSTANT);
+    shader.setFloat("uStarLinear", STAR_LINEAR);
+    shader.setFloat("uStarQuadratic", STAR_QUADRATIC);
+    for (size_t i = 0; i < stars.size(); i++)
+    {
+        std::string prefix = "uStarLights[" + std::to_string(i) + "].";
+        shader.setVec3(prefix + "position", computeStarPosition(stars[i]));
+        shader.setVec3(prefix + "color", stars[i].color * STAR_LIGHT_INTENSITY);
+    }
+}
+
 void uploadMaterialUniforms(const Shader& shader)
 {
     shader.setFloat("uAmbientStrength", AMBIENT_STRENGTH);
     shader.setFloat("uSpecularStrength", SPECULAR_STRENGTH);
     shader.setFloat("uShininess", SHININESS);
     shader.setInt("uTexture", 0);
+    shader.setInt("uPlanetTextures", 1);
 }
 
-void updateBodyInstances(std::vector<InstanceData>& instances, float time)
+float computeOrbitRadius(const Body& body)
 {
-    instances.clear();
+    return body.parent < 0 ? body.orbitRadius : body.orbitRadius * BODY_SIZE_SCALE;
+}
+
+glm::mat4 computeOrbitPlane(const Body& body, const std::vector<glm::mat4>& orbitMatrices)
+{
+    glm::mat4 parentOrbit = body.parent < 0 ? glm::mat4(1.0f) : orbitMatrices[body.parent];
+    return glm::rotate(parentOrbit, glm::radians(body.orbitTilt), glm::vec3(1.0f, 0.0f, 0.0f));
+}
+
+std::vector<glm::mat4> computeOrbitMatrices(float time)
+{
     std::vector<glm::mat4> orbitMatrices(std::size(BODIES));
     for (size_t i = 0; i < std::size(BODIES); i++)
     {
         const Body& body = BODIES[i];
-        glm::mat4 orbit = body.parent < 0 ? glm::mat4(1.0f) : orbitMatrices[body.parent];
-        orbit = glm::rotate(orbit, glm::radians(body.orbitTilt), glm::vec3(1.0f, 0.0f, 0.0f));
+        glm::mat4 orbit = computeOrbitPlane(body, orbitMatrices);
         orbit = glm::rotate(orbit, body.phase + body.orbitSpeed * time, glm::vec3(0.0f, 1.0f, 0.0f));
-        orbit = glm::translate(orbit, glm::vec3(body.orbitRadius, 0.0f, 0.0f));
-        orbitMatrices[i] = orbit;
-        glm::mat4 model = glm::rotate(orbit, body.spinSpeed * time, glm::vec3(0.0f, 1.0f, 0.0f));
-        model = glm::scale(model, glm::vec3(body.size));
-        instances.push_back({model, body.color});
+        orbitMatrices[i] = glm::translate(orbit, glm::vec3(computeOrbitRadius(body), 0.0f, 0.0f));
+    }
+    return orbitMatrices;
+}
+
+void updateBodyInstances(std::vector<InstanceData>& instances, const std::vector<glm::mat4>& orbitMatrices, float time)
+{
+    instances.clear();
+    for (size_t i = 0; i < std::size(BODIES); i++)
+    {
+        const Body& body = BODIES[i];
+        glm::mat4 model = glm::rotate(orbitMatrices[i], body.spinSpeed * time, glm::vec3(0.0f, 1.0f, 0.0f));
+        model = glm::scale(model, glm::vec3(body.size * BODY_SIZE_SCALE));
+        instances.push_back({model, body.color, static_cast<float>(body.textureLayer), 0.0f});
+    }
+}
+
+void updateOrbitPathInstances(std::vector<InstanceData>& instances, const std::vector<glm::mat4>& orbitMatrices)
+{
+    instances.clear();
+    for (const Body& body : BODIES)
+    {
+        if (body.parent >= 0 && !DRAW_MOON_ORBITS)
+        {
+            continue;
+        }
+        glm::mat4 model = glm::scale(computeOrbitPlane(body, orbitMatrices), glm::vec3(computeOrbitRadius(body)));
+        instances.push_back({model, glm::vec3(1.0f)});
+    }
+}
+
+void appendStarInstances(std::vector<InstanceData>& instances, const std::vector<Star>& stars)
+{
+    for (const Star& star : stars)
+    {
+        glm::mat4 model = glm::translate(glm::mat4(1.0f), computeStarPosition(star));
+        model = glm::scale(model, glm::vec3(star.size));
+        instances.push_back({model, star.color, -1.0f, STAR_EMISSION});
     }
 }
 
@@ -426,9 +605,13 @@ glm::mat4 computeAsteroidMatrix(const Asteroid& asteroid, float time)
     float angle = asteroid.angle + asteroid.speed * time;
     float focalOffset = std::sqrt(asteroid.semiMajor * asteroid.semiMajor - asteroid.semiMinor * asteroid.semiMinor);
     glm::vec3 position(asteroid.semiMajor * std::cos(angle) - focalOffset, asteroid.height, asteroid.semiMinor * std::sin(angle));
+    glm::vec3 drift(
+        std::sin(asteroid.driftFrequency.x * time + asteroid.driftPhase.x),
+        std::sin(asteroid.driftFrequency.y * time + asteroid.driftPhase.y),
+        std::sin(asteroid.driftFrequency.z * time + asteroid.driftPhase.z));
     glm::mat4 orbitPlane = glm::rotate(glm::mat4(1.0f), asteroid.orbitRotation, glm::vec3(0.0f, 1.0f, 0.0f));
     orbitPlane = glm::rotate(orbitPlane, asteroid.tilt, glm::vec3(1.0f, 0.0f, 0.0f));
-    glm::mat4 model = glm::translate(orbitPlane, position);
+    glm::mat4 model = glm::translate(orbitPlane, position + drift * ASTEROID_DRIFT_AMPLITUDE);
     model = glm::rotate(model, asteroid.spinSpeed * time + asteroid.spinPhase, asteroid.spinAxis);
     return glm::scale(model, glm::vec3(asteroid.scale));
 }
@@ -444,43 +627,83 @@ void updateAsteroidInstances(std::vector<InstanceData>& instances, const std::ve
 
 void updateScene(Scene& scene, float time)
 {
-    updateBodyInstances(scene.bodyInstances, time);
+    std::vector<glm::mat4> orbitMatrices = computeOrbitMatrices(time);
+    updateBodyInstances(scene.bodyInstances, orbitMatrices, time);
+    appendStarInstances(scene.bodyInstances, scene.stars);
+    updateOrbitPathInstances(scene.orbitInstances, orbitMatrices);
     updateCatInstances(scene.catInstances, time);
     updateAsteroidInstances(scene.baguetteInstances, scene.baguetteAsteroids, time);
     updateAsteroidInstances(scene.cheeseInstances, scene.cheeseAsteroids, time);
 }
 
-void drawInstances(const Shader& shader, const Mesh& mesh, GLuint texture, const std::vector<InstanceData>& instances, const glm::vec3& emissiveColor)
+void drawInstances(const Shader& shader, const Mesh& mesh, const std::vector<InstanceData>& instances, const Material& material)
 {
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, texture);
-    shader.setVec3("uEmissiveColor", emissiveColor);
+    glBindTexture(GL_TEXTURE_2D, material.texture);
+    shader.setVec3("uEmissiveColor", material.emissiveColor);
+    shader.setVec3("uTintColor", material.tintColor);
+    shader.setFloat("uTintStrength", material.tintStrength);
     mesh.updateInstances(instances);
     mesh.drawInstanced(instances.size());
 }
 
 void drawScene(const Shader& shader, const Scene& scene)
 {
-    const glm::vec3 noEmission(0.0f);
-    drawInstances(shader, scene.sphereMesh, scene.whiteTexture, scene.bodyInstances, noEmission);
-    drawInstances(shader, scene.cat.mesh, scene.cat.texture, scene.catInstances, CAT_EMISSIVE_COLOR);
-    drawInstances(shader, scene.baguette.mesh, scene.baguette.texture, scene.baguetteInstances, noEmission);
-    drawInstances(shader, scene.cheese.mesh, scene.cheese.texture, scene.cheeseInstances, noEmission);
+    const glm::vec3 black(0.0f);
+    const glm::vec3 white(1.0f);
+    Material planetMaterial{scene.whiteTexture, black, white, 0.0f};
+    Material catMaterial{scene.cat.texture, CAT_EMISSIVE_COLOR, CAT_TINT_COLOR, CAT_TINT_STRENGTH};
+    Material baguetteMaterial{scene.baguette.texture, black, white, 0.0f};
+    Material cheeseMaterial{scene.cheese.texture, black, white, 0.0f};
+    drawInstances(shader, scene.sphereMesh, scene.bodyInstances, planetMaterial);
+    drawInstances(shader, scene.cat.mesh, scene.catInstances, catMaterial);
+    drawInstances(shader, scene.baguette.mesh, scene.baguetteInstances, baguetteMaterial);
+    drawInstances(shader, scene.cheese.mesh, scene.cheeseInstances, cheeseMaterial);
 }
 
-void render(const Shader& shader, Scene& scene, float time)
+void drawOrbitPaths(const Shader& orbitShader, const Scene& scene)
 {
+    if (scene.orbitInstances.empty())
+    {
+        return;
+    }
+    orbitShader.use();
+    orbitShader.setMat4("uProjection", createProjectionMatrix());
+    orbitShader.setMat4("uView", createViewMatrix());
+    orbitShader.setVec4("uOrbitColor", ORBIT_COLOR);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    scene.ringMesh.updateInstances(scene.orbitInstances);
+    scene.ringMesh.drawInstanced(scene.orbitInstances.size(), GL_LINE_LOOP);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+}
+
+void uploadStaticUniforms(const Shader& shader, const Scene& scene)
+{
+    shader.use();
+    uploadPointLightUniforms(shader);
+    uploadDirectionalLightUniforms(shader);
+    uploadStarLightUniforms(shader, scene.stars);
+    uploadMaterialUniforms(shader);
+}
+
+void render(const Shader& shader, const Shader& orbitShader, Scene& scene, float time)
+{
+    float simulationTime = time * SIMULATION_SPEED;
     glClearColor(CLEAR_COLOR[0], CLEAR_COLOR[1], CLEAR_COLOR[2], CLEAR_COLOR[3]);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     shader.use();
     uploadCameraUniforms(shader);
-    uploadLightUniforms(shader);
-    uploadMaterialUniforms(shader);
-    updateScene(scene, time * SIMULATION_SPEED);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, scene.planetTextures);
+    updateScene(scene, simulationTime);
     drawScene(shader, scene);
+    drawOrbitPaths(orbitShader, scene);
 }
 
-void runMainLoop(GLFWwindow* window, const Shader& shader, Scene& scene)
+void runMainLoop(GLFWwindow* window, const Shader& shader, const Shader& orbitShader, Scene& scene)
 {
     double lastFrameTime = glfwGetTime();
     while (!glfwWindowShouldClose(window))
@@ -489,7 +712,7 @@ void runMainLoop(GLFWwindow* window, const Shader& shader, Scene& scene)
         float deltaTime = static_cast<float>(currentTime - lastFrameTime);
         lastFrameTime = currentTime;
         processInput(window, deltaTime);
-        render(shader, scene, static_cast<float>(currentTime));
+        render(shader, orbitShader, scene, static_cast<float>(currentTime));
         glfwSwapBuffers(window);
         glfwPollEvents();
     }
@@ -522,9 +745,12 @@ int main()
     setupInput(window);
     setupGlState();
     Shader shader(resolveProjectPath("shaders/phong.vert"), resolveProjectPath("shaders/phong.frag"));
+    Shader orbitShader(resolveProjectPath("shaders/orbit.vert"), resolveProjectPath("shaders/orbit.frag"));
     Scene scene = createScene();
-    runMainLoop(window, shader, scene);
+    uploadStaticUniforms(shader, scene);
+    runMainLoop(window, shader, orbitShader, scene);
     destroyScene(scene);
+    orbitShader.destroy();
     shader.destroy();
     shutdown(window);
     return 0;

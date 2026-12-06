@@ -16,6 +16,8 @@ struct InstanceData
 {
     glm::mat4 model;
     glm::vec3 color;
+    float textureLayer = -1.0f;
+    float emission = 0.0f;
 };
 
 class Mesh
@@ -59,11 +61,11 @@ public:
         glBindVertexArray(0);
     }
 
-    void drawInstanced(size_t instanceCount) const
+    void drawInstanced(size_t instanceCount, GLenum mode = GL_TRIANGLES) const
     {
         size_t count = instanceCount < instanceCapacity ? instanceCount : instanceCapacity;
         glBindVertexArray(vao);
-        glDrawElementsInstanced(GL_TRIANGLES, indexCount, GL_UNSIGNED_INT, nullptr, static_cast<GLsizei>(count));
+        glDrawElementsInstanced(mode, indexCount, GL_UNSIGNED_INT, nullptr, static_cast<GLsizei>(count));
         glBindVertexArray(0);
     }
 
@@ -120,5 +122,8 @@ private:
         glEnableVertexAttribArray(8);
         glVertexAttribPointer(8, 3, GL_FLOAT, GL_FALSE, sizeof(InstanceData), (void*)offsetof(InstanceData, color));
         glVertexAttribDivisor(8, 1);
+        glEnableVertexAttribArray(9);
+        glVertexAttribPointer(9, 2, GL_FLOAT, GL_FALSE, sizeof(InstanceData), (void*)offsetof(InstanceData, textureLayer));
+        glVertexAttribDivisor(9, 1);
     }
 };
