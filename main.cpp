@@ -3,6 +3,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <iterator>
@@ -15,19 +16,20 @@
 #include "mesh.h"
 #include "sphere.h"
 #include "ring.h"
+#include "skybox.h"
 #include "camera.h"
 #include "texture.h"
 #include "model.h"
 
 const int WINDOW_WIDTH = 1280;
 const int WINDOW_HEIGHT = 720;
-const char* WINDOW_TITLE = "Cat Solar System";
-const float CLEAR_COLOR[4] = {0.02f, 0.02f, 0.06f, 1.0f};
+const char* WINDOW_TITLE = "Batoooooon Solar System";
+const float CLEAR_COLOR[4] = {0.02f, 0.06f, 0.12f, 1.0f};
 
-const glm::vec3 CAMERA_POSITION(0.0f, 16.0f, 44.0f);
+const glm::vec3 CAMERA_POSITION(0.0f, 11.0f, 32.0f);
 const float CAMERA_YAW = -90.0f;
-const float CAMERA_PITCH = -19.0f;
-const float CAMERA_SPEED = 10.0f;
+const float CAMERA_PITCH = -23.0f;
+const float CAMERA_SPEED = 14.0f;
 const float CAMERA_SPRINT_MULTIPLIER = 3.0f;
 const float FIELD_OF_VIEW = 45.0f;
 const float NEAR_PLANE = 0.1f;
@@ -42,7 +44,6 @@ const std::pair<int, CameraMovement> CAMERA_KEYS[] = {
     {GLFW_KEY_Q, CameraMovement::Down}};
 
 const glm::vec3 LIGHT_POSITION(0.0f, 0.0f, 0.0f);
-const glm::vec3 LIGHT_COLOR(1.4f, 0.95f, 0.55f);
 const float LIGHT_CONSTANT = 1.0f;
 const float LIGHT_LINEAR = 0.022f;
 const float LIGHT_QUADRATIC = 0.0019f;
@@ -50,19 +51,20 @@ const float LIGHT_QUADRATIC = 0.0019f;
 const glm::vec3 FILL_LIGHT_DIRECTION(-0.4f, -0.8f, -0.45f);
 const glm::vec3 FILL_LIGHT_COLOR(0.10f, 0.17f, 0.38f);
 
-const int MAX_STAR_LIGHTS = 16;
+const int MAX_STAR_LIGHTS = 30;
 const int STAR_COUNT = 12;
 const unsigned int STAR_SEED = 4242;
-const float STAR_MIN_RADIUS = 12.0f;
-const float STAR_MAX_RADIUS = 32.0f;
-const float STAR_MAX_HEIGHT = 10.0f;
-const float STAR_MIN_SIZE = 0.15f;
-const float STAR_MAX_SIZE = 0.30f;
+const float STAR_MIN_RADIUS = 4.0f;
+const float STAR_MAX_RADIUS = 10.0f;
+const float STAR_MIN_HEIGHT = 3.0f;
+const float STAR_MAX_HEIGHT = 8.0f;
+const float STAR_MIN_SIZE = 0.2f;
+const float STAR_MAX_SIZE = 0.4f;
 const float STAR_EMISSION = 1.0f;
-const float STAR_LIGHT_INTENSITY = 0.9f;
+const float STAR_LIGHT_INTENSITY = 1.4f;
 const float STAR_CONSTANT = 1.0f;
-const float STAR_LINEAR = 0.07f;
-const float STAR_QUADRATIC = 0.02f;
+const float STAR_LINEAR = 0.05f;
+const float STAR_QUADRATIC = 0.012f;
 const glm::vec3 STAR_COLORS[] = {
     glm::vec3(1.0f, 1.0f, 1.0f),
     glm::vec3(0.75f, 0.85f, 1.0f),
@@ -79,14 +81,15 @@ const float SIMULATION_SPEED = 1.0f;
 const int SPHERE_STACKS = 32;
 const int SPHERE_SECTORS = 64;
 
-const char* CAT_MODEL_PATH = "assets/models/cat.glb";
+const char* CAT_MODEL_PATH = "assets/models/catt.glb";
 const char* BAGUETTE_MODEL_PATH = "assets/models/baguette.glb";
 const char* CHEESE_MODEL_PATH = "assets/models/cheese.glb";
-const float CAT_SIZE = 3.0f;
+const float CAT_SIZE = 5.0f;
 const float CAT_ROTATION_Y = 3.14159f;
-const float CAT_SPIN_SPEED = 0.15f;
-const glm::vec3 CAT_EMISSIVE_COLOR(0.45f, 0.35f, 0.25f);
-const glm::vec3 CAT_TINT_COLOR(1.0f, 0.72f, 0.42f);
+const float CAT_SPIN_SPEED = 0.16f;
+const glm::vec3 CAT_EMISSIVE_COLOR(0.65f, 0.48f, 0.32f);
+const glm::vec3 CAT_TINT_COLOR(1.0f, 0.78f, 0.52f);
+const glm::vec3 LIGHT_COLOR(2.0f, 1.375f, 0.812f);
 const float CAT_TINT_STRENGTH = 0.85f;
 const float ASTEROID_MODEL_SIZE = 1.0f;
 
@@ -100,8 +103,18 @@ const std::vector<std::string> PLANET_TEXTURE_PATHS = {
 
 const float BODY_SIZE_SCALE = 1.3f;
 
+const float SKY_BRIGHTNESS = 1.0f;
+const std::vector<std::string> SKYBOX_FACE_PATHS = {
+    "assets/skybox/right.png",
+    "assets/skybox/left.png",
+    "assets/skybox/top.png",
+    "assets/skybox/bottom.png",
+    "assets/skybox/front.png",
+    "assets/skybox/back.png"};
+
 const int ORBIT_SEGMENTS = 256;
 const bool DRAW_MOON_ORBITS = false;
+const float ORBIT_MIN_GAP = 1.0f;
 const glm::vec4 ORBIT_COLOR(1.0f, 0.82f, 0.30f, 0.22f);
 
 struct Body
@@ -118,16 +131,16 @@ struct Body
 };
 
 const Body BODIES[] = {
-    {-1, 5.5f, 0.50f, 4.0f, 0.0f, 0.60f, 1.2f, 0, glm::vec3(1.0f)},
+    {-1, 6.5f, 0.60f, 0.0f, 0.0f, 0.60f, 1.2f, 0, glm::vec3(1.0f)},
     {0, 1.1f, 2.20f, 25.0f, 1.0f, 0.18f, 0.5f, 4, glm::vec3(1.0f)},
-    {-1, 8.5f, 0.28f, -6.0f, 2.1f, 0.80f, 0.8f, 1, glm::vec3(1.0f)},
-    {-1, 11.5f, 0.18f, 8.0f, 4.0f, 0.70f, 0.6f, 2, glm::vec3(1.0f)},
+    {-1, 11.0f, 0.27f, 0.0f, 2.1f, 0.80f, 0.8f, 1, glm::vec3(1.0f)},
+    {-1, 16.7f, 0.15f, 0.0f, 4.0f, 0.70f, 0.6f, 2, glm::vec3(1.0f)},
     {3, 1.3f, 1.60f, 15.0f, 0.5f, 0.20f, 0.5f, 5, glm::vec3(1.0f)},
-    {3, 1.8f, 1.00f, -20.0f, 3.0f, 0.15f, 0.5f, 4, glm::vec3(1.0f, 0.9f, 0.65f)},
-    {-1, 14.5f, 0.12f, -3.0f, 5.2f, 0.90f, 1.5f, 3, glm::vec3(1.0f)}};
+    {3, 2.0f, 1.00f, -20.0f, 3.0f, 0.15f, 0.5f, 4, glm::vec3(1.0f, 0.9f, 0.65f)},
+    {-1, 22.5f, 0.10f, 0.0f, 5.2f, 0.90f, 1.5f, 3, glm::vec3(1.0f)}};
 
-const int BAGUETTE_COUNT = 120;
-const int CHEESE_COUNT = 80;
+const int BAGUETTE_COUNT = 60;
+const int CHEESE_COUNT = 40;
 const unsigned int BAGUETTE_SEED = 1234;
 const unsigned int CHEESE_SEED = 5678;
 const float ASTEROID_MIN_RADIUS = 18.0f;
@@ -198,6 +211,9 @@ struct Scene
     std::vector<InstanceData> baguetteInstances;
     std::vector<InstanceData> cheeseInstances;
     std::vector<InstanceData> orbitInstances;
+    Mesh skyboxMesh;
+    GLuint skyboxTexture;
+    Shader skyboxShader;
 };
 
 int framebufferWidth = WINDOW_WIDTH;
@@ -379,7 +395,8 @@ std::vector<Star> generateStars(int count, unsigned int seed)
     {
         Star star;
         star.radius = randomFloat(generator, STAR_MIN_RADIUS, STAR_MAX_RADIUS);
-        star.height = randomFloat(generator, -STAR_MAX_HEIGHT, STAR_MAX_HEIGHT);
+        float height = randomFloat(generator, -STAR_MAX_HEIGHT, STAR_MAX_HEIGHT);
+        star.height = height < 0.0f ? height - STAR_MIN_HEIGHT : height + STAR_MIN_HEIGHT;
         star.angle = randomFloat(generator, 0.0f, glm::two_pi<float>());
         star.size = randomFloat(generator, STAR_MIN_SIZE, STAR_MAX_SIZE);
         star.color = STAR_COLORS[i % std::size(STAR_COLORS)];
@@ -423,7 +440,10 @@ Scene createScene()
         {},
         {},
         {},
-        {}};
+        {},
+        createCubeMesh(),
+        loadCubemap(resolveProjectPaths(SKYBOX_FACE_PATHS)),
+        Shader(resolveProjectPath("shaders/skybox.vert"), resolveProjectPath("shaders/skybox.frag"))};
     assignFallbackTexture(scene.cat, scene.whiteTexture);
     assignFallbackTexture(scene.baguette, scene.whiteTexture);
     assignFallbackTexture(scene.cheese, scene.whiteTexture);
@@ -442,6 +462,9 @@ void destroyScene(Scene& scene)
     scene.baguette.mesh.destroy();
     scene.cheese.mesh.destroy();
     scene.ringMesh.destroy();
+    scene.skyboxMesh.destroy();
+    scene.skyboxShader.destroy();
+    glDeleteTextures(1, &scene.skyboxTexture);
     glDeleteTextures(1, &scene.whiteTexture);
     glDeleteTextures(1, &scene.planetTextures);
     glDeleteTextures(1, &scene.baguette.texture);
@@ -557,6 +580,70 @@ std::vector<glm::mat4> computeOrbitMatrices(float time)
     return orbitMatrices;
 }
 
+float computeSystemExtent(size_t planetIndex)
+{
+    float extent = BODIES[planetIndex].size * BODY_SIZE_SCALE;
+    for (const Body& body : BODIES)
+    {
+        if (body.parent == static_cast<int>(planetIndex))
+        {
+            extent = std::max(extent, (body.orbitRadius + body.size) * BODY_SIZE_SCALE);
+        }
+    }
+    return extent;
+}
+
+void warnOrbitLayout(const std::string& message)
+{
+    std::cerr << "Orbit layout warning: " << message << "\n";
+}
+
+bool checkPlanetOrbits(float& outermostEdge)
+{
+    bool valid = true;
+    for (size_t i = 0; i < std::size(BODIES); i++)
+    {
+        if (BODIES[i].parent >= 0)
+        {
+            continue;
+        }
+        float innerEdge = BODIES[i].orbitRadius - computeSystemExtent(i);
+        float outerEdge = BODIES[i].orbitRadius + computeSystemExtent(i);
+        outermostEdge = std::max(outermostEdge, outerEdge);
+        if (innerEdge < CAT_SIZE * 0.65f + ORBIT_MIN_GAP)
+        {
+            warnOrbitLayout("body " + std::to_string(i) + " is too close to the cat");
+            valid = false;
+        }
+        for (size_t j = i + 1; j < std::size(BODIES); j++)
+        {
+            if (BODIES[j].parent >= 0)
+            {
+                continue;
+            }
+            float otherInner = BODIES[j].orbitRadius - computeSystemExtent(j);
+            float otherOuter = BODIES[j].orbitRadius + computeSystemExtent(j);
+            if (otherInner < outerEdge + ORBIT_MIN_GAP && innerEdge < otherOuter + ORBIT_MIN_GAP)
+            {
+                warnOrbitLayout("bodies " + std::to_string(i) + " and " + std::to_string(j) + " overlap (planets and their moons)");
+                valid = false;
+            }
+        }
+    }
+    return valid;
+}
+
+
+void checkOrbitLayout()
+{
+    float outermostEdge = 0.0f;
+    bool planetsValid = checkPlanetOrbits(outermostEdge);
+    if (planetsValid)
+    {
+        std::cout << "Orbit layout OK: planet systems do not overlap\n";
+    }
+}
+
 void updateBodyInstances(std::vector<InstanceData>& instances, const std::vector<glm::mat4>& orbitMatrices, float time)
 {
     instances.clear();
@@ -661,6 +748,22 @@ void drawScene(const Shader& shader, const Scene& scene)
     drawInstances(shader, scene.cheese.mesh, scene.cheeseInstances, cheeseMaterial);
 }
 
+void drawSkybox(const Scene& scene)
+{
+    glDepthFunc(GL_LEQUAL);
+    glDepthMask(GL_FALSE);
+    scene.skyboxShader.use();
+    scene.skyboxShader.setMat4("uView", createViewMatrix());
+    scene.skyboxShader.setMat4("uProjection", createProjectionMatrix());
+    scene.skyboxShader.setInt("uSkybox", 0);
+    scene.skyboxShader.setFloat("uSkyBrightness", SKY_BRIGHTNESS);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, scene.skyboxTexture);
+    scene.skyboxMesh.draw();
+    glDepthMask(GL_TRUE);
+    glDepthFunc(GL_LESS);
+}
+
 void drawOrbitPaths(const Shader& orbitShader, const Scene& scene)
 {
     if (scene.orbitInstances.empty())
@@ -700,6 +803,7 @@ void render(const Shader& shader, const Shader& orbitShader, Scene& scene, float
     glBindTexture(GL_TEXTURE_2D_ARRAY, scene.planetTextures);
     updateScene(scene, simulationTime);
     drawScene(shader, scene);
+    drawSkybox(scene);
     drawOrbitPaths(orbitShader, scene);
 }
 
@@ -742,6 +846,7 @@ int main()
         return -1;
     }
     printOpenGLInfo();
+    checkOrbitLayout();
     setupInput(window);
     setupGlState();
     Shader shader(resolveProjectPath("shaders/phong.vert"), resolveProjectPath("shaders/phong.frag"));

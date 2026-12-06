@@ -49,6 +49,8 @@ uniform float uTintStrength;
 uniform float uAmbientStrength;
 uniform float uSpecularStrength;
 uniform float uShininess;
+uniform vec3 uFogColor;
+uniform float uFogDensity;
 
 vec3 calculatePointLight(PointLight light, vec3 normal, vec3 viewDirection)
 {
@@ -107,5 +109,7 @@ void main()
     lighting += calculateDirectionalLight(uDirectionalLight, normal, viewDirection);
     lighting += calculateStarLights(normal, viewDirection);
     vec3 emissive = albedo * (uEmissiveColor + vec3(vEmission));
-    FragColor = vec4(albedo * lighting + emissive, 1.0);
+    vec3 color = albedo * lighting + emissive;
+    float fog = 1.0 - exp(-uFogDensity * length(uViewPosition - vWorldPosition));
+    FragColor = vec4(mix(color, uFogColor, fog), 1.0);
 }
