@@ -16,7 +16,7 @@ Made as Lab 3 for a Computer Graphics course.
 - **Models loaded from files** (`.glb`) with Assimp: the cat, a baguette and a cheese slice
 - **Textures**: six procedurally generated planet textures stored in one `GL_TEXTURE_2D_ARRAY`, plus a texture embedded in the baguette model
 - **Everything driven by transformation matrices**: parent-child hierarchy for planets and moons, elliptical orbits for the asteroids, per-model normalization matrices
-- **Multiple light sources**: a warm point light inside the cat, a dim blue directional fill light, and 12 glowing stars that each act as a point light
+- **Multiple light sources**: a warm point light inside the cat, and 12 glowing stars that each act as a point light
 - **Cubemap skybox** with a generated blue-teal-purple nebula
 - **Geometry shader** that expands every baguette (a single point) into a trail of fading bread crumbs
 - **Efficient rendering**: instancing everywhere, so the whole frame costs 6 draw calls
