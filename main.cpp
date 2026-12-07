@@ -20,6 +20,7 @@
 #include "camera.h"
 #include "texture.h"
 #include "model.h"
+#include "crumbs.h"
 
 const int WINDOW_WIDTH = 1280;
 const int WINDOW_HEIGHT = 720;
@@ -104,6 +105,14 @@ const std::vector<std::string> PLANET_TEXTURE_PATHS = {
 const float BODY_SIZE_SCALE = 1.3f;
 
 const float SKY_BRIGHTNESS = 1.0f;
+
+const int CRUMB_COUNT = 15;
+const float CRUMB_SIZE = 0.11f;
+const float CRUMB_SPREAD = 0.35f;
+const float CRUMB_ALPHA = 0.9f;
+const float CRUMB_TRAIL_TIME = 8.0f;
+static_assert(CRUMB_COUNT <= 16, "CRUMB_COUNT must not exceed 16");
+
 const std::vector<std::string> SKYBOX_FACE_PATHS = {
     "assets/skybox/right.png",
     "assets/skybox/left.png",
@@ -214,6 +223,9 @@ struct Scene
     Mesh skyboxMesh;
     GLuint skyboxTexture;
     Shader skyboxShader;
+    CrumbTrails crumbTrails;
+    Shader crumbShader;
+    std::vector<CrumbPoint> crumbPoints;
 };
 
 int framebufferWidth = WINDOW_WIDTH;
@@ -443,7 +455,10 @@ Scene createScene()
         {},
         createCubeMesh(),
         loadCubemap(resolveProjectPaths(SKYBOX_FACE_PATHS)),
-        Shader(resolveProjectPath("shaders/skybox.vert"), resolveProjectPath("shaders/skybox.frag"))};
+        Shader(resolveProjectPath("shaders/skybox.vert"), resolveProjectPath("shaders/skybox.frag")),
+        CrumbTrails(BAGUETTE_COUNT),
+        Shader(resolveProjectPath("shaders/crumb.vert"), resolveProjectPath("shaders/crumb.frag"), resolveProjectPath("shaders/crumb.geom")),
+        {}};
     assignFallbackTexture(scene.cat, scene.whiteTexture);
     assignFallbackTexture(scene.baguette, scene.whiteTexture);
     assignFallbackTexture(scene.cheese, scene.whiteTexture);
@@ -464,6 +479,8 @@ void destroyScene(Scene& scene)
     scene.ringMesh.destroy();
     scene.skyboxMesh.destroy();
     scene.skyboxShader.destroy();
+    scene.crumbTrails.destroy();
+    scene.crumbShader.destroy();
     glDeleteTextures(1, &scene.skyboxTexture);
     glDeleteTextures(1, &scene.whiteTexture);
     glDeleteTextures(1, &scene.planetTextures);
@@ -712,6 +729,17 @@ void updateAsteroidInstances(std::vector<InstanceData>& instances, const std::ve
     }
 }
 
+void updateCrumbPoints(std::vector<CrumbPoint>& points, const std::vector<InstanceData>& instances, const std::vector<Asteroid>& asteroids, float time)
+{
+    points.clear();
+    for (size_t i = 0; i < asteroids.size(); i++)
+    {
+        glm::vec3 position(instances[i].model[3]);
+        glm::vec3 pastPosition(computeAsteroidMatrix(asteroids[i], time - CRUMB_TRAIL_TIME)[3]);
+        points.push_back({position, pastPosition - position});
+    }
+}
+
 void updateScene(Scene& scene, float time)
 {
     std::vector<glm::mat4> orbitMatrices = computeOrbitMatrices(time);
@@ -721,6 +749,7 @@ void updateScene(Scene& scene, float time)
     updateCatInstances(scene.catInstances, time);
     updateAsteroidInstances(scene.baguetteInstances, scene.baguetteAsteroids, time);
     updateAsteroidInstances(scene.cheeseInstances, scene.cheeseAsteroids, time);
+    updateCrumbPoints(scene.crumbPoints, scene.baguetteInstances, scene.baguetteAsteroids, time);
 }
 
 void drawInstances(const Shader& shader, const Mesh& mesh, const std::vector<InstanceData>& instances, const Material& material)
@@ -783,6 +812,24 @@ void drawOrbitPaths(const Shader& orbitShader, const Scene& scene)
     glDisable(GL_BLEND);
 }
 
+void drawCrumbTrails(const Scene& scene)
+{
+    if (scene.crumbPoints.empty())
+    {
+        return;
+    }
+    scene.crumbShader.use();
+    scene.crumbShader.setMat4("uView", createViewMatrix());
+    scene.crumbShader.setMat4("uProjection", createProjectionMatrix());
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    scene.crumbTrails.update(scene.crumbPoints);
+    scene.crumbTrails.draw(scene.crumbPoints.size());
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+}
+
 void uploadStaticUniforms(const Shader& shader, const Scene& scene)
 {
     shader.use();
@@ -790,6 +837,11 @@ void uploadStaticUniforms(const Shader& shader, const Scene& scene)
     uploadDirectionalLightUniforms(shader);
     uploadStarLightUniforms(shader, scene.stars);
     uploadMaterialUniforms(shader);
+    scene.crumbShader.use();
+    scene.crumbShader.setInt("uCrumbCount", CRUMB_COUNT);
+    scene.crumbShader.setFloat("uCrumbSize", CRUMB_SIZE);
+    scene.crumbShader.setFloat("uCrumbSpread", CRUMB_SPREAD);
+    scene.crumbShader.setFloat("uCrumbAlpha", CRUMB_ALPHA);
 }
 
 void render(const Shader& shader, const Shader& orbitShader, Scene& scene, float time)
@@ -805,6 +857,7 @@ void render(const Shader& shader, const Shader& orbitShader, Scene& scene, float
     drawScene(shader, scene);
     drawSkybox(scene);
     drawOrbitPaths(orbitShader, scene);
+    drawCrumbTrails(scene);
 }
 
 void runMainLoop(GLFWwindow* window, const Shader& shader, const Shader& orbitShader, Scene& scene)
