@@ -1,10 +1,14 @@
 🐱 Baton The Cat Solar System
 
-A cozy 3D solar system built from scratch in **modern OpenGL 3.3 (core profile)** and C++17. A fat, sleepy ginger cat sits where the Sun should be and glows warm orange. Around him orbit a yarn ball, a donut, a cookie and a tennis ball, some with tiny moons, while baguettes and slices of cheese drift slowly through space under a dreamy nebula sky.
+A cozy 3D solar system built from scratch in **modern OpenGL 3.3 (core profile)** and C++17. A fat,
+ sleepy ginger cat sits where the Sun should be and glows warm orange. Around him orbit a yarn ball, a donut, a cookie and a tennis ball, some with tiny moons, while baguettes and slices of cheese drift slowly through space under a dreamy nebula sky.
 
 Made as Lab 3 for a Computer Graphics course.
 
-<img width="993" height="593" alt="image" src="https://github.com/user-attachments/assets/c09322c8-31ec-4c87-b4a8-202d2fd9f3ad" />
+<img width="1006" height="582" alt="Знімок екрана 2026-12-07 194235" src="https://github.com/user-attachments/assets/15057e73-5c4b-45f3-bed3-1b7f8c19a6e8" />
+
+<img width="1010" height="607" alt="Знімок екрана 2026-12-07 194322" src="https://github.com/user-attachments/assets/deae6ca5-b686-448a-8459-4ffeeb91d3d6" />
+
 
 ## Features
 
@@ -14,6 +18,7 @@ Made as Lab 3 for a Computer Graphics course.
 - **Everything driven by transformation matrices**: parent-child hierarchy for planets and moons, elliptical orbits for the asteroids, per-model normalization matrices
 - **Multiple light sources**: a warm point light inside the cat, a dim blue directional fill light, and 12 glowing stars that each act as a point light
 - **Cubemap skybox** with a generated blue-teal-purple nebula
+- **Geometry shader** that expands every baguette (a single point) into a trail of fading bread crumbs
 - **Efficient rendering**: instancing everywhere, so the whole frame costs 6 draw calls
 - Thin, semi-transparent **gold orbit paths** for every planet, with a startup check that warns if orbits overlap
 - Light-orange **cat tint done in the shader**, plus emissive glow and exponential fog for a dreamy look
@@ -45,6 +50,7 @@ Made as Lab 3 for a Computer Graphics course.
 | Lighting | Blinn-Phong with point, directional and star lights; distance attenuation; emissive term for the cat and stars |
 | Orbit paths | One 256-vertex line loop drawn instanced, alpha blended, depth writes off |
 | Skybox | `GL_TEXTURE_CUBE_MAP`, view matrix without translation, `gl_Position = pos.xyww`, `GL_LEQUAL` |
+| Crumb trails | One `GL_POINTS` vertex per baguette (position + tail vector). The geometry shader emits camera-facing quads along the tail with hashed jitter, shrinking size and fading alpha; alpha blended, depth writes off |
 
 Draw calls per frame: planets, moons and stars (1), cat (1), baguettes (1), cheese (1), orbit paths (1), skybox (1).
 
@@ -94,20 +100,22 @@ Shaders, models and textures are located relative to the `.exe`, so the program 
 ├── model.h               Assimp model loader
 ├── texture.h             stb_image loading, 2D textures and texture arrays
 ├── skybox.h              Cubemap loading and cube mesh
+├── crumbs.h              Point buffer for the crumb trails
 ├── camera.h              Free-fly camera
 ├── paths.h               Resolves asset paths relative to the executable
 ├── shaders/
 │   ├── phong.vert / .frag    Main lighting shader (textures, tint, fog, all lights)
 │   ├── orbit.vert / .frag    Orbit lines
-│   └── skybox.vert / .frag   Skybox
+│   ├── skybox.vert / .frag   Skybox
+│   └── crumb.vert / .geom / .frag   Bread-crumb trails (geometry shader)
 ├── assets/
 │   ├── models/           cat.glb, baguette.glb, cheese.glb
 │   ├── textures/         Generated planet textures (6 PNG)
 │   └── skybox/           Generated cubemap faces (6 PNG)
 ├── tools/
-│   ├── generate_textures.py   Regenerates the planet textures
-│   └── generate_skybox.py     Regenerates the skybox
-└── docs/screenshot.png
+    ├── generate_textures.py   Regenerates the planet textures
+    └── generate_skybox.py     Regenerates the skybox
+
 ```
 
 ## Tuning
